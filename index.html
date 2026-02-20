@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ramadan Pro App - FERGO</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f1f5f9; --card:#fff; --text:#111; --accent:#4f46e5;
+}
+.dark{
+  --bg:#0f172a; --card:#1e293b; --text:#fff; --accent:#22d3ee;
+}
+*{margin:0;padding:0;box-sizing:border-box;font-family:Poppins;}
+body{background:var(--bg);color:var(--text);transition:0.3s;}
+header{padding:15px;text-align:center;font-weight:700;font-size:20px;position:relative;}
+.theme-btn{position:absolute;right:20px;top:15px;cursor:pointer;}
+#countdown{padding:10px;background:var(--accent);color:#fff;text-align:center;font-weight:600;font-size:18px;border-radius:10px;margin:10px;}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:15px;padding:20px;}
+.card{background:var(--card);padding:25px;border-radius:20px;text-align:center;cursor:pointer;box-shadow:0 10px 20px rgba(0,0,0,0.1);transition:0.3s;}
+.card:hover{transform:scale(1.05);}
+.section{display:none;padding:20px;}
+button{padding:10px 15px;border:none;background:var(--accent);color:white;border-radius:10px;margin-top:10px;cursor:pointer;}
+input{padding:10px;border-radius:10px;border:1px solid #ccc;margin-top:10px;width:100%;}
+.time{margin:6px 0;font-size:16px;}
+#compassContainer{width:220px;height:220px;border:8px solid var(--accent);border-radius:50%;margin:20px auto;display:flex;align-items:center;justify-content:center;}
+#needle{font-size:40px;transition:0.2s linear;}
+canvas{position:fixed;top:0;left:0;pointer-events:none;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+td,th{border:1px solid #ccc;padding:8px;text-align:center;}
+</style>
+</head>
+<body>
+
+<header>
+Ramadan Pro App 🌙
+<span class="theme-btn" onclick="toggleTheme()">🌓</span>
+</header>
+
+<div id="countdown">Loading countdown...</div>
+
+<div id="menu" class="grid">
+  <div class="card" onclick="openSection('location')">📍 Joylashuv</div>
+  <div class="card" onclick="openSection('prayer')">🕌 Namoz</div>
+  <div class="card" onclick="openSection('fast')">🌙 Ro'za</div>
+  <div class="card" onclick="openSection('counter')">🎉 Counter</div>
+  <div class="card" onclick="openSection('qibla')">🧭 Qibla</div>
+  <div class="card" onclick="openSection('calendar')">📆 Taqvim</div>
+</div>
+
+<!-- LOCATION -->
+<div id="location" class="section">
+  <h2>Shaharni kiriting</h2>
+  <input id="cityInput" placeholder="Masalan: Tashkent">
+  <input id="countryInput" placeholder="Masalan: Uzbekistan">
+  <button onclick="saveLocation()">Saqlash</button>
+  <button onclick="back()">Orqaga</button>
+  <p id="locationInfo"></p>
+</div>
+
+<!-- PRAYER -->
+<div id="prayer" class="section">
+  <h2>Namoz Vaqtlari</h2>
+  <div id="prayerTimes"></div>
+  <button onclick="back()">Orqaga</button>
+</div>
+
+<!-- FAST -->
+<div id="fast" class="section">
+  <h2>Saharlik & Iftor</h2>
+  <div id="fastTimes"></div>
+  <button onclick="back()">Orqaga</button>
+</div>
+
+<!-- COUNTER -->
+<div id="counter" class="section">
+  <h2>Ro'za Counter</h2>
+  <h1 id="count">0</h1>
+  <button onclick="addFast()">Ro'za tutdim</button>
+  <button onclick="resetFast()">Reset</button>
+  <button onclick="back()">Orqaga</button>
+</div>
+
+<!-- QIBLA -->
+<div id="qibla" class="section">
+  <h2>Qibla Kompas 🕋</h2>
+  <div id="compassContainer"><div id="needle">🕋</div></div>
+  <button onclick="startCompass()">Boshlash</button>
+  <button onclick="back()">Orqaga</button>
+</div>
+
+<!-- CALENDAR -->
+<div id="calendar" class="section">
+  <h2>Ramazon 30 kunlik Taqvim 📆</h2>
+  <table>
+    <thead><tr><th>Kun</th><th>Ro'za</th></tr></thead>
+    <tbody id="calendarBody"></tbody>
+  </table>
+  <button onclick="back()">Orqaga</button>
+</div>
+
+<canvas id="confetti"></canvas>
+<audio id="adhan" src="https://cdn.islamic.network/audio/adhan/1.mp3"></audio>
+
+<script>
+// THEME
+function toggleTheme(){document.body.classList.toggle("dark");}
+
+// NAVIGATION
+function openSection(id){document.getElementById("menu").style.display="none";document.querySelectorAll(".section").forEach(s=>s.style.display="none");document.getElementById(id).style.display="block";}
+function back(){document.getElementById("menu").style.display="grid";document.querySelectorAll(".section").forEach(s=>s.style.display="none");}
+
+// LOCATION
+function saveLocation(){
+  const city=document.getElementById("cityInput").value||"Tashkent";
+  const country=document.getElementById("countryInput").value||"Uzbekistan";
+  localStorage.setItem("city",city);
+  localStorage.setItem("country",country);
+  document.getElementById("locationInfo").innerText=`${city}, ${country} tanlandi ✅`;
+  getTimes();
+}
+
+// FETCH NAMOZ
+let fajrTime='', maghribTime='';
+async function getTimes(){
+  const city = localStorage.getItem("city")||"Tashkent";
+  const country = localStorage.getItem("country")||"Uzbekistan";
+  let res=await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${city}&country=${country}&method=2`);
+  let data=await res.json();
+  let t=data.data.timings;
+  fajrTime = t.Fajr;
+  maghribTime = t.Maghrib;
+
+  document.getElementById("prayerTimes").innerHTML=`
+    <div class="time">Bomdod: ${t.Fajr}</div>
+    <div class="time">Peshin: ${t.Dhuhr}</div>
+    <div class="time">Asr: ${t.Asr}</div>
+    <div class="time">Shom: ${t.Maghrib}</div>
+    <div class="time">Xufton: ${t.Isha}</div>
+  `;
+  document.getElementById("fastTimes").innerHTML=`
+    <div class="time">Saharlik tugashi: ${t.Fajr}</div>
+    <div class="time">Iftor vaqti: ${t.Maghrib}</div>
+  `;
+  setupNotifications(t);
+  setupCalendar();
+}
+
+// COUNTDOWN
+function updateCountdown(){
+  if(!fajrTime||!maghribTime) return;
+  let now=new Date();
+  let [fajrh,fajrm]=fajrTime.split(":").map(Number);
+  let [maghH,maghM]=maghribTime.split(":").map(Number);
+  let fajr=new Date(now); fajr.setHours(fajrh,fajrm,0,0);
+  let maghrib=new Date(now); maghrib.setHours(maghH,maghM,0,0);
+
+  let target;
+  let text;
+  if(now<maghrib){target=maghrib;text="Iftorgacha: ";}
+  else{fajr.setDate(fajr.getDate()+1);target=fajr;text="Saharlikkacha: ";}
+
+  let diff=target-now;
+  let h=Math.floor(diff/1000/3600);
+  let m=Math.floor((diff/1000%3600)/60);
+  let s=Math.floor(diff/1000%60);
+  document.getElementById("countdown").innerText=`${text}${h}h ${m}m ${s}s`;
+}
+setInterval(updateCountdown,1000);
+
+// NOTIFICATION + ADHAN
+function setupNotifications(t){
+  if(Notification.permission!=="granted") Notification.requestPermission();
+  setInterval(()=>{
+    let now=new Date();
+    let current = now.getHours()+":"+String(now.getMinutes()).padStart(2,'0');
+    if([t.Fajr,t.Dhuhr,t.Asr,t.Maghrib,t.Isha].includes(current)){
+      new Notification("Namoz vaqti kirdi 🕌");
+      document.getElementById("adhan").play();
+    }
+  },60000);
+}
+
+// ROZA COUNTER + CONFETTI
+let count=Number(localStorage.getItem("fastCount")||0);
+document.getElementById("count").innerText=count;
+function addFast(){count++;if(count>30){confetti();count=0;}localStorage.setItem("fastCount",count);document.getElementById("count").innerText=count;setupCalendar();}
+function resetFast(){count=0;localStorage.setItem("fastCount",count);document.getElementById("count").innerText=count;setupCalendar();}
+function confetti(){const c=document.getElementById("confetti");const ctx=c.getContext("2d");c.width=window.innerWidth;c.height=window.innerHeight;for(let i=0;i<200;i++){ctx.fillStyle=`hsl(${Math.random()*360},100%,50%)`;ctx.fillRect(Math.random()*c.width,Math.random()*c.height,6,6);}setTimeout(()=>ctx.clearRect(0,0,c.width,c.height),2000);}
+
+// QIBLA
+const kaabaLat=21.4225, kaabaLon=39.8262;let userLat,userLon;
+function startCompass(){navigator.geolocation.getCurrentPosition(pos=>{userLat=pos.coords.latitude;userLon=pos.coords.longitude;window.addEventListener("deviceorientation",rotateCompass);});}
+function rotateCompass(e){let alpha=e.alpha;if(alpha===null)return;let dir=calculateQibla(userLat,userLon);document.getElementById("needle").style.transform=`rotate(${dir-alpha}deg)`;}
+function calculateQibla(lat,lon){const φ1=lat*Math.PI/180;const φ2=kaabaLat*Math.PI/180;const Δλ=(kaabaLon-lon)*Math.PI/180;const y=Math.sin(Δλ)*Math.cos(φ2);const x=Math.cos(φ1)*Math.sin(φ2)-Math.sin(φ1)*Math.cos(φ2)*Math.cos(Δλ);let θ=Math.atan2(y,x)*180/Math.PI;return (θ+360)%360;}
+
+// 30 KUNLIK CALENDAR
+function setupCalendar(){
+  const tbody=document.getElementById("calendarBody");
+  tbody.innerHTML="";
+  for(let i=1;i<=30;i++){
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td>${i}</td><td>${i<=count?"✅":"❌"}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+</script>
+
+</body>
+</html>
